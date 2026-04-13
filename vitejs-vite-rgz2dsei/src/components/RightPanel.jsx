@@ -162,6 +162,7 @@ export default function RightPanel({
   const metadata = selectedNode?.data?.metadata || [];
   const code = selectedNode?.data?.code || '';
   const lastHighlightedRef = useRef(null);
+  const lastInputHighlightRef = useRef(null);
 
   const startDrag = () => setDragging(true);
   const stopDrag = () => setDragging(false);
@@ -191,7 +192,42 @@ export default function RightPanel({
 
   useEffect(() => {
     lastHighlightedRef.current = null;
+    lastInputHighlightRef.current = null;
   }, [selectedNode?.id]);
+
+  const highlightInput = (inputVar) => {
+    if (lastInputHighlightRef.current === inputVar) {
+      resetStyles();
+      lastInputHighlightRef.current = null;
+      return;
+    }
+    lastInputHighlightRef.current = inputVar;
+    resetStyles();
+
+    const inputNode = nodes.find(
+      (n) => n.variable === inputVar || n.data?.variable === inputVar
+    );
+    if (!inputNode) return;
+
+    setNodes((nds) =>
+      nds.map((n) =>
+        n.id === inputNode.id
+          ? { ...n, style: { ...n.style, border: '3px solid #ff9800', borderRadius: 17 } }
+          : n
+      )
+    );
+    setEdges((eds) =>
+      eds.map((e) =>
+        e.source === inputNode.id && e.target === selectedNode.id
+          ? {
+              ...e,
+              style: { stroke: '#ff9800', strokeWidth: 2.5 },
+              markerEnd: { type: 'arrowclosed', width: 16, height: 16, color: '#ff9800' },
+            }
+          : e
+      )
+    );
+  };
 
   const resetStyles = () => {
     setNodes((nds) =>
@@ -203,8 +239,9 @@ export default function RightPanel({
     setEdges((eds) =>
       eds.map((e) => ({
         ...e,
-        style: { stroke: '#1976d2', strokeWidth: 2 },
-        markerEnd: { type: 'arrowclosed', color: '#1976d2' },
+        type: 'default',
+        style: { stroke: '#64b5f6', strokeWidth: 1.5, strokeOpacity: 0.75 },
+        markerEnd: { type: 'arrowclosed', width: 16, height: 16, color: '#64b5f6' },
       }))
     );
   };
@@ -357,9 +394,42 @@ export default function RightPanel({
       ) : (
         <>
           {selectedNode.type !== 'variable' && (
-            <p style={{ fontSize: 13, color: '#555' }}>
-              <b>Source df:</b> {selectedNode?.variable}
-            </p>
+            <div style={{ marginBottom: 12 }}>
+              <p style={{ fontSize: 13, color: '#555', margin: '0 0 6px 0' }}>
+                <b>Source df:</b>{' '}
+                <code style={{ background: '#e8f4fd', padding: '2px 6px', borderRadius: 4 }}>
+                  {selectedNode?.data?.base_df ||
+                    selectedNode?.data?.main_df ||
+                    selectedNode?.data?.inputs?.[0] ||
+                    '—'}
+                </code>
+              </p>
+              {selectedNode?.data?.inputs?.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                  <span style={{ fontSize: 12, color: '#888' }}>Inputs:</span>
+                  {selectedNode.data.inputs.map((inp, i) => (
+                    <span
+                      key={i}
+                      onClick={() => highlightInput(inp)}
+                      title="Click to highlight upstream node"
+                      style={{
+                        fontSize: 12,
+                        padding: '2px 8px',
+                        borderRadius: 12,
+                        background: lastInputHighlightRef.current === inp ? '#ff9800' : '#fff3e0',
+                        color: lastInputHighlightRef.current === inp ? '#fff' : '#e65100',
+                        border: '1px solid #ffcc80',
+                        cursor: 'pointer',
+                        fontFamily: 'monospace',
+                        transition: 'all 0.15s',
+                      }}
+                    >
+                      {inp}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
 
           {selectedNode?.type != 'variable' &&

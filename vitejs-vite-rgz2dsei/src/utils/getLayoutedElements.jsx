@@ -3,12 +3,19 @@ import dagre from 'dagre';
 const nodeWidth = 350;
 const nodeHeight = 140;
 
-const layoutGraph = new dagre.graphlib.Graph();
-layoutGraph.setDefaultEdgeLabel(() => ({}));
-
 export function getLayoutedElements(nodes, edges, direction = 'LR') {
   const isHorizontal = direction === 'LR';
-  layoutGraph.setGraph({ rankdir: direction });
+
+  const layoutGraph = new dagre.graphlib.Graph();
+  layoutGraph.setDefaultEdgeLabel(() => ({}));
+  layoutGraph.setGraph({
+    rankdir: direction,
+    ranksep: 120,   // horizontal gap between columns (LR)
+    nodesep: 60,    // vertical gap between nodes in the same column
+    edgesep: 20,
+    marginx: 40,
+    marginy: 40,
+  });
 
   nodes.forEach((node) => {
     layoutGraph.setNode(node.id, { width: nodeWidth, height: nodeHeight });
