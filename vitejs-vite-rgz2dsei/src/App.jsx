@@ -987,15 +987,17 @@ function calculateDownstreamUsage(nodes, edges) {
 function generateStyledEdges(nodes, baseEdges, highlighted = []) {
   return baseEdges.map((edge) => ({
     ...edge,
-    type: 'smoothstep',
+    type: 'default',
     style: {
-      stroke: highlighted.includes(edge.id) ? '#f50057' : '#1976d2',
-      strokeWidth: highlighted.includes(edge.id) ? 4 : 2,
-      strokeDasharray: 0,
+      stroke: highlighted.includes(edge.id) ? '#f50057' : '#64b5f6',
+      strokeWidth: highlighted.includes(edge.id) ? 3 : 1.5,
+      strokeOpacity: highlighted.includes(edge.id) ? 1 : 0.75,
     },
     markerEnd: {
       type: 'arrowclosed',
-      color: highlighted.includes(edge.id) ? '#f50057' : '#1976d2',
+      width: 16,
+      height: 16,
+      color: highlighted.includes(edge.id) ? '#f50057' : '#64b5f6',
     },
   }));
 }
@@ -1011,19 +1013,18 @@ export default function App() {
     initialNodes.filter((node) => node.type === 'variable')
   );
 
-  const applyAutoLayout = useCallback(() => {
-    const nodesWithUsage = calculateDownstreamUsage(initialNodes, initialEdges);
+  const applyAutoLayout = useCallback((nodes = initialNodes, edges = initialEdges) => {
+    const nodesWithUsage = calculateDownstreamUsage(nodes, edges);
 
-    // useEffect(() => {}, nodes);
     const { nodes: layoutedNodes, edges: layoutedEdges } = getLayoutedElements(
       nodesWithUsage,
-      initialEdges,
+      edges,
       'LR'
     );
     const styledEdges = generateStyledEdges(layoutedNodes, layoutedEdges);
     setNodes(layoutedNodes);
     setEdges(styledEdges);
-    // console.log('layoutedNodes-----------', styledEdges);
+    localStorage.setItem('graph_data', JSON.stringify({ nodes: layoutedNodes, edges: styledEdges }));
   }, []);
 
   useEffect(() => {
@@ -1060,6 +1061,7 @@ export default function App() {
             setShowPanel={setShowPanel}
             setNodes={setNodes}
             setEdges={setEdges}
+            applyLayout={applyAutoLayout}
           />
           <Background />
         </ReactFlow>

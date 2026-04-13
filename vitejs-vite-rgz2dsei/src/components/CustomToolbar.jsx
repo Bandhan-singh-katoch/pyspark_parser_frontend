@@ -4,10 +4,10 @@ import {
   MdZoomOut,
   MdFitScreen,
   MdRestartAlt,
-  MdStorage,
   MdFileDownload,
   MdAdd,
   MdDataObject,
+  MdDeleteSweep,
 } from 'react-icons/md';
 import { useReactFlow } from 'reactflow';
 import AddModal from './AddModal';
@@ -18,11 +18,13 @@ const CustomToolbar = ({
   setShowPanel,
   setNodes,
   setEdges,
+  applyLayout,
 }) => {
   const { zoomIn, zoomOut, fitView } = useReactFlow();
   const [isModalOpen, setModalOpen] = useState(false);
   const [codeInput, setCodeInput] = useState('');
   const [jsonFile, setJsonFile] = useState(null);
+  const [isLoading, setIsLoading] = useState(false);
 
   const handleShowVariables = () => {
     if (variables?.data?.metadata?.length > 0) {
@@ -33,35 +35,66 @@ const CustomToolbar = ({
     }
   };
 
-  const handleModalSubmit = () => {
-    if (codeInput) {
-      // console.log('Submitted code:\n', codeInput);
-      try {
-        const parsed = JSON.parse(codeInput);
-        if (typeof parsed === 'object' && parsed !== null) {
-          // console.log('json---------', parsed);
-          setNodes(parsed?.nodes || []);
-          setEdges(parsed?.edges || []);
-          console.log('parsed---------------', parsed);
-          localStorage.setItem('graph_data', JSON.stringify(parsed));
-        }
-      } catch (e) {
-        // may be pyspark code and send to backend
-        console.log('error----------', e);
-      }
+  const handleModalSubmit = async () => {
+    if (!codeInput.trim()) {
+      setModalOpen(false);
+      setCodeInput('');
+      return;
     }
-    // if (jsonFile) {
-    //   const reader = new FileReader();
-    //   reader.onload = (e) => {
-    //     const data = JSON.parse(e.target.result);
-    //     console.log('Uploaded JSON:', data);
-    //     // do something with it
-    //   };
-    //   reader.readAsText(jsonFile);
-    // }
+
+    setIsLoading(true);
+    try {
+      // ---- JSON paste: replace graph entirely ----
+      const parsed = JSON.parse(codeInput);
+      if (typeof parsed === 'object' && parsed !== null) {
+        localStorage.removeItem('pyspark_code');
+        localStorage.setItem('graph_data', JSON.stringify(parsed));
+        applyLayout(parsed?.nodes || [], parsed?.edges || []);
+      }
+    } catch (e) {
+      // ---- PySpark code: append to existing code and re-parse ----
+      try {
+        const existing = localStorage.getItem('pyspark_code') || '';
+        const combined = existing ? existing + '\n' + codeInput : codeInput;
+
+        const res = await fetch('/api/parse', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: combined }),
+        });
+
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          alert(`Parser error: ${err.detail || res.statusText}`);
+        } else {
+          const data = await res.json();
+          if (data.errors && data.errors.length > 0) {
+            alert(`Parse errors:\n${data.errors.join('\n')}`);
+          } else if (!data.nodes || data.nodes.length === 0) {
+            alert('No DataFrame nodes found in the provided code.');
+          } else {
+            localStorage.setItem('pyspark_code', combined);
+            localStorage.setItem('graph_data', JSON.stringify(data));
+            applyLayout(data.nodes || [], data.edges || []);
+          }
+        }
+      } catch (fetchErr) {
+        alert(`Could not reach backend: ${fetchErr.message}`);
+      }
+    } finally {
+      setIsLoading(false);
+    }
+
     setModalOpen(false);
     setCodeInput('');
     setJsonFile(null);
+  };
+
+  const handleClearGraph = () => {
+    localStorage.removeItem('pyspark_code');
+    localStorage.removeItem('graph_data');
+    setNodes([]);
+    setEdges([]);
   };
 
   const downloadGraphJson = () => {
@@ -79,7 +112,7 @@ const CustomToolbar = ({
     a.download = 'graph_data.json';
     a.click();
 
-    URL.revokeObjectURL(url); // Clean up the object URL
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -100,14 +133,9 @@ const CustomToolbar = ({
           border: '1px solid #444',
         }}
       >
-        {/* <ToolbarButton
-        onClick={toggleSidebar}
-        icon={<MdMenu size={18} />}
-        title="Toggle Sidebar"
-      /> */}
         <ToolbarButton
           onClick={() => setModalOpen(true)}
-          title="Add Node / Upload"
+          title="Add / Append PySpark Code"
           icon={<MdAdd size={18} />}
         />
         <ToolbarButton
@@ -135,22 +163,27 @@ const CustomToolbar = ({
           icon={<MdDataObject size={18} />}
           title="Show Variables"
         />
-
         <ToolbarButton
           onClick={downloadGraphJson}
           icon={<MdFileDownload size={18} />}
-          title="Download"
+          title="Download Graph JSON"
+        />
+        <ToolbarButton
+          onClick={handleClearGraph}
+          icon={<MdDeleteSweep size={18} />}
+          title="Clear Graph"
+          danger
         />
       </div>
       <AddModal
         isOpen={isModalOpen}
         onClose={() => setModalOpen(false)}
         onSubmit={handleModalSubmit}
-        title="Add Json / PySpark Logic"
+        title="Add / Append PySpark Code"
+        loading={isLoading}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <label>
-            {/* Paste PySpark Code: */}
             <textarea
               value={codeInput}
               onChange={(e) => setCodeInput(e.target.value)}
@@ -174,34 +207,20 @@ const CustomToolbar = ({
               }}
             />
           </label>
-          {/* <label>
-            or Upload JSON:
-            <input
-              type="file"
-              accept=".json"
-              onChange={(e) => setJsonFile(e.target.files[0])}
-              style={{
-                padding: '6px 0',
-                fontSize: '14px',
-                border: 'none',
-                backgroundColor: 'transparent',
-              }}
-            />
-          </label> */}
         </div>
       </AddModal>
     </>
   );
 };
 
-const ToolbarButton = ({ icon, onClick, title }) => (
+const ToolbarButton = ({ icon, onClick, title, danger = false }) => (
   <button
     onClick={onClick}
     title={title}
     style={{
-      background: '#292929',
-      color: '#fff',
-      border: '1px solid #555',
+      background: danger ? '#3a1a1a' : '#292929',
+      color: danger ? '#ff6b6b' : '#fff',
+      border: `1px solid ${danger ? '#7a3a3a' : '#555'}`,
       borderRadius: '4px',
       padding: '6px',
       cursor: 'pointer',
@@ -212,8 +231,12 @@ const ToolbarButton = ({ icon, onClick, title }) => (
       width: '30px',
       height: '30px',
     }}
-    onMouseEnter={(e) => (e.currentTarget.style.background = '#444')}
-    onMouseLeave={(e) => (e.currentTarget.style.background = '#292929')}
+    onMouseEnter={(e) =>
+      (e.currentTarget.style.background = danger ? '#5a2a2a' : '#444')
+    }
+    onMouseLeave={(e) =>
+      (e.currentTarget.style.background = danger ? '#3a1a1a' : '#292929')
+    }
   >
     {icon}
   </button>

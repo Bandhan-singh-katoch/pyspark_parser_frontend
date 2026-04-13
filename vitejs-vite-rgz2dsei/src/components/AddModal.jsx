@@ -1,7 +1,7 @@
 // components/AddModal.jsx
 import React from 'react';
 
-const AddModal = ({ isOpen, onClose, onSubmit, title, children }) => {
+const AddModal = ({ isOpen, onClose, onSubmit, title, children, loading = false }) => {
   if (!isOpen) return null;
 
   return (
@@ -58,29 +58,55 @@ const AddModal = ({ isOpen, onClose, onSubmit, title, children }) => {
         >
           <button
             onClick={onClose}
-            style={buttonStyle('#f0f0f0', '#333', '#ccc')}
+            disabled={loading}
+            style={buttonStyle('#f0f0f0', '#333', '#ccc', loading)}
           >
             Cancel
           </button>
-          <button onClick={onSubmit} style={buttonStyle('#1976d2', '#fff')}>
-            Submit
+          <button
+            onClick={onSubmit}
+            disabled={loading}
+            style={{
+              ...buttonStyle(loading ? '#5a9fd4' : '#1976d2', '#fff'),
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              minWidth: '80px',
+              justifyContent: 'center',
+              cursor: loading ? 'not-allowed' : 'pointer',
+            }}
+          >
+            {loading && <span style={spinnerStyle} />}
+            {loading ? 'Loading...' : 'Submit'}
           </button>
+          <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
         </div>
       </div>
     </div>
   );
 };
 
-const buttonStyle = (bg, color, border = 'transparent') => ({
+const buttonStyle = (bg, color, border = 'transparent', disabled = false) => ({
   padding: '8px 16px',
   background: bg,
   color,
   fontWeight: '600',
   border: `1px solid ${border}`,
   borderRadius: '6px',
-  cursor: 'pointer',
+  cursor: disabled ? 'not-allowed' : 'pointer',
   fontSize: '14px',
   transition: 'background 0.2s',
+  opacity: disabled ? 0.6 : 1,
 });
+
+const spinnerStyle = {
+  width: 14,
+  height: 14,
+  border: '2px solid rgba(255,255,255,0.35)',
+  borderTopColor: '#fff',
+  borderRadius: '50%',
+  display: 'inline-block',
+  animation: 'spin 0.7s linear infinite',
+};
 
 export default AddModal;
